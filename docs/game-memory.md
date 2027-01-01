@@ -452,3 +452,15 @@ noclip 和 `move -view` 从当前相机四元数的屏幕右方向导出地面�
 地图拍摄功能已移除：相机接管任务、截图、拼接、瓦片工具及相关命令不再提供。自由摄像机的姿态、绝对坐标、输入及视图恢复检查保留在 `scripts/check_camera.jai`；相机布局、锁定控制、HUD、时间倍率与时停仍独立维护。
 
 移除后的检查：`check_camera.jai` 83 项、`check_camera_controls.jai` 272 项、`check_game_layout.jai` 连同当前 EXE 721 项、`check_speed.jai` 72 项、`check_time_stop.jai` 149 项、`check_hud.jai` 100 项、`check_solutions.jai` 599 项、`check_position_switch.jai` 142 项、`check_fog.jai` 32 项均通过；普通与优化构建成功。
+
+### 2027-01-02 更新兼容
+
+本次验证的正式版 EXE SHA-256 为 `7D7B2FCF7F8001771252D6D928BE591018A360FA80374DA7046F0504543A613E`，映像大小 `0x1155000`，`.text` RVA `0x1000`、大小 `6775782` 字节。更新后相机布局与速度暂停门签名均失效；`noclip` 使用相机四元数换算屏幕方向，因此也被相机布局校验阻止。修复前的只读现场检查仍能读取 `jenga_assorted`、受控玩家 `[12,11,0]` 和五个位置字段 `[0,160,464,840,816]`。
+
+相机更新改用 `rsi` 保存场景 manager、`rbx` 保存列表索引、`r15` 保存摄像机实体。模式 gate 为 33 字节，列表装载位于 `normal+68`，列表循环证据起于 `normal+52`；冻结位置写入窗口为 `frozen-15`。生产配置替换为 `retail-rsi-2027-01-02`，仍交叉验证两次列表 count、位置写入、渲染参数、活动场景引用与可写模式槽，保留六段完整证据 `33/42/27/32/78/28` 字节。模式 gate / 正常分支 / 冻结分支 RVA 分别为 `0x27A507` / `0x27AA3C` / `0x27ACCB`，活动场景槽为 `0xB82658`，模式槽为 `0xB83788`；相机位置、四元数、投影和列表字段仍为 `0x3D98` / `0x3DB0` / `0x3DC0` / `0x538`。这份修复同时恢复 `freecam`、`noclip` 和 `move -view` 的布局发现。
+
+速度更新在两个 `mulsd` 后通过 `xmm1` 和两次条件跳转选择暂停时的 dt，暂停门从 30 字节变为 27 字节，完整更新链为 75 字节。新增完整指令匹配，保留独立的 1x 初始化、倍率邻接关系、时钟读写一致性和歧义检查。更新链 RVA 为 `0x270840`，基础倍率 / 原生倍率 / dt / 时钟 RVA 分别为 `0x81B0E8` / `0x81B0E0` / `0x81D0E0` / `0x81D0E8`；初始化证据位于 `0x368730`，仍采用对齐 `movaps`。这些地址仅记录观测值，运行时继续从代码解码。
+
+`check_game_layout.jai` 增加对传入 EXE 的独立时间链、数据段与 1x 默认值检查，连同当前 EXE 共 710 项通过；`check_speed.jai` 176 项、`check_camera.jai` 83 项、`check_camera_controls.jai` 272 项、`check_position_switch.jai` 142 项、`check_time_stop.jai` 149 项均通过。新增速度夹具覆盖暂停判断、寄存器、跳转变化、截断、重复及混合签名、每个证据字节的修改、up/down 与原值恢复。当前编译器的 `NewArray` 参数名为 `initialize`，同步修正了 Simp 中一处旧参数名以完成普通及优化构建。
+
+修复后的真实进程只读复核在 `overworld` 成功：受控玩家 `[81,108,-18]`，相机模式 `0`、12 个已验证摄像机、位置 `[79.969955,99.430725,3.396504]`、投影 `[0.610865,0.2,400]`，四元数与六段证据均通过校验；基础、原生及组合速度均为 `1x`。检查没有写入真实游戏内存或发送输入，`freecam`、`freecam -topdown`、`freecam disable`、`speed up/down/reset` 和 `noclip` 的实际操作与视角恢复仍需在游戏内复测。
